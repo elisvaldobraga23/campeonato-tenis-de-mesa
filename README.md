@@ -137,9 +137,7 @@ Atualmente, o sistema trabalha com as seguintes categorias:
 
 **Elisvaldo Braga Monteiro**
 
-Desenvolvedor Front-end e FullStack em formação.
-
-- GitHub: [@elisvaldobraga23](https://github.com/elisvaldobraga23)
+Desenvolvedor Front-end
 - LinkedIn: [Elisvaldo Braga](https://www.linkedin.com/in/elisvaldo-braga/)
 
 ---
