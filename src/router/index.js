@@ -12,7 +12,7 @@ import TabelaPublicaView from '../views/TabelaPublicaView.vue'
 const routes = [
     {
         path: '/',
-        redirect: '/tabela'
+        redirect: '/controle'
     },
     {
         path: '/tabela',
