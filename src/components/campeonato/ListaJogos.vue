@@ -68,20 +68,36 @@ const finalizado = computed(() =>
 
 function obterNomeParticipante(jogo, lado) {
     const L = lado.toLowerCase()
+    
+    // 1. Se o atleta já está definido diretamente neste jogo
     const nome = jogo[`_${L}`] || jogo[L]
     if (nome) return nome
 
-    const origem = jogo[`src${lado}`]
-    if (!origem) return 'A definir'
+    // 2. Se depende de uma partida anterior
+    const origemId = jogo[`src${lado}`]
+    if (!origemId) return 'A definir'
 
-    const partidaOrigem = props.jogos.find(p => p.id === origem)
+    const partidaOrigem = props.jogos.find(p => p.id === origemId)
     if (!partidaOrigem) return 'A definir'
 
+    // 3. Se a partida de origem era um BYE, o atleta já está classificado
     if (partidaOrigem.bye) {
         return partidaOrigem._a || partidaOrigem.a || 'A definir'
     }
 
-    return `Venc. ${obterNomeParticipante(partidaOrigem, 'A')} × ${obterNomeParticipante(partidaOrigem, 'B')}`
+    // 4. Se a partida de origem já terminou, mostra o vencedor dela
+    if (partidaOrigem.sa != null && partidaOrigem.sb != null) {
+        return partidaOrigem.sa > partidaOrigem.sb 
+            ? (partidaOrigem._a || partidaOrigem.a) 
+            : (partidaOrigem._b || partidaOrigem.b)
+    }
+
+    // 5. Se a partida de origem AINDA NÃO terminou, mostra "Vencedor Jogo X"
+    // Descobrimos o número do jogo (1, 2, etc.) pela posição dele na lista da fase.
+    const jogosDaFase = props.jogos.filter(p => p.stage === partidaOrigem.stage)
+    const numeroJogo = jogosDaFase.findIndex(p => p.id === partidaOrigem.id) + 1
+
+    return `Vencedor Jogo ${numeroJogo}`
 }
 
 function ehByeDoSlot(jogo, lado) {
@@ -149,25 +165,15 @@ function ehByeDoSlot(jogo, lado) {
 /* ───────── Mobile ───────── */
 @media (max-width: 520px) {
     .jogo {
-        /* Mantém lado a lado, mas com menos espaçamento */
         gap: 6px;
         padding: 10px 8px;
     }
-
-    .atleta {
-        font-size: 1.1rem;
-        
-    }
-
+    .atleta { font-size: 0.82rem; }
     .placar {
-        min-width: 70px;
-        font-size: 1.1rem;
+        min-width: 50px;
+        font-size: 0.95rem;
         padding: 4px 6px;
     }
-
-    .sets {
-        font-size: 0.92rem;
-        margin-top: 2px;
-    }
+    .sets { font-size: 0.72rem; margin-top: 2px; }
 }
 </style>
