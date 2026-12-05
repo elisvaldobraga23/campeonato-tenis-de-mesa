@@ -1,4 +1,3 @@
-
 <template>
     <main class="container">
 
@@ -64,105 +63,137 @@
                 :categorias="CATEGORIAS"
             />
 
-            <!-- Criar grupo -->
-            <CriarGrupo @criar="criarGrupo" />
+            <!-- ═══════════════════════════════════════════════════════ -->
+            <!-- FASE DE GRUPOS                                          -->
+            <!-- ═══════════════════════════════════════════════════════ -->
+            <header class="secao-titulo">
+                <h2>Fase de grupos</h2>
 
-            <!-- Gerenciar grupos -->
+                <p class="muted">
+                    Crie os grupos e registre os resultados. Cada grupo
+                    gera confrontos em formato todos-contra-todos
+                    automaticamente.
+                </p>
+            </header>
+
+            <!-- Criar grupo -->
+            <CriarGrupo 
+                :grupos-existentes="categoria.groups" 
+                @criar="criarGrupo" 
+            />
+
             <GerenciarGrupos
                 :grupos="categoria.groups"
                 @editar="editarGrupo"
                 @excluir="excluirGrupo"
             />
 
-            <!-- Chaveamento -->
-            <GerarChaveamento
-                :classificados="classificados"
-                :byes="categoria.byes || []"
-                @gerar="gerar"
-                @limpar="limparMataMata"
-            />
+            <!-- Resultados da fase de grupos -->
+            <template v-if="categoria.groups.length">
+                <h3 class="sub-titulo">Resultados dos grupos</h3>
 
-            <!-- Adicionar jogo manualmente -->
-            <section class="card">
-                <h2>Adicionar jogo de mata-mata</h2>
-
-                <p class="muted">
-                    Escolha dois atletas classificados.
-                </p>
-
-                <div class="campos-manual">
-                    <select v-model="faseManual">
-                        <option
-                            v-for="fase in ORDEM_MATA_MATA"
-                            :key="fase"
-                            :value="fase"
-                        >
-                            {{ FASES[fase] }}
-                        </option>
-                    </select>
-
-                    <select v-model="atletaA">
-                        <option value="">Atleta A</option>
-
-                        <option
-                            v-for="atleta in classificados"
-                            :key="atleta.nome"
-                            :value="atleta.nome"
-                        >
-                            {{ atleta.rotulo }}
-                        </option>
-                    </select>
-
-                    <select v-model="atletaB">
-                        <option value="">Atleta B</option>
-
-                        <option
-                            v-for="atleta in classificados"
-                            :key="atleta.nome"
-                            :value="atleta.nome"
-                        >
-                            {{ atleta.rotulo }}
-                        </option>
-                    </select>
-
-                    <button
-                        class="primario"
-                        @click="adicionarJogo"
-                    >
-                        Adicionar
-                    </button>
-                </div>
-            </section>
-
-            <!-- Resultados -->
-            <h2>Resultados dos jogos</h2>
-
-            <!-- Jogos da fase de grupos -->
-            <RegistrarResultado
-                v-for="grupo in categoria.groups"
-                :key="grupo.id"
-                :titulo="grupo.name"
-                :jogos="jogosDoGrupo(grupo.id)"
-                :todos-jogos="categoria.games"
-                @salvar="salvarResultado"
-                @excluir="excluirJogo"
-            />
-
-            <!-- Jogos do mata-mata -->
-            <template
-                v-for="fase in ORDEM_MATA_MATA"
-                :key="fase"
-            >
                 <RegistrarResultado
-                    v-if="jogosDaFase(fase).length"
-                    :titulo="FASES[fase]"
-                    :jogos="jogosDaFase(fase)"
+                    v-for="grupo in categoria.groups"
+                    :key="grupo.id"
+                    :titulo="grupo.name"
+                    :jogos="jogosDoGrupo(grupo.id)"
                     :todos-jogos="categoria.games"
+                    colapsavel
+                    :aberto-inicial="grupoAbertoInicial(grupo.id)"
                     @salvar="salvarResultado"
-                    @excluir="excluirJogo"
+                    @limpar="limparResultado"
                 />
             </template>
 
+            <!-- ═══════════════════════════════════════════════════════ -->
+            <!-- MATA-MATA                                               -->
+            <!-- ═══════════════════════════════════════════════════════ -->
+            <header class="secao-titulo">
+                <h2>Mata-mata</h2>
+
+                <p class="muted">
+                    {{ textoMataMata }}
+                </p>
+            </header>
+
+            <!-- Mata-mata já gerado: painéis editáveis -->
+            <template v-if="temMataMataGerado">
+                <template
+                    v-for="fase in ORDEM_MATA_MATA"
+                    :key="fase"
+                >
+                    <RegistrarResultado
+                        v-if="jogosDaFase(fase).length"
+                        :titulo="FASES[fase]"
+                        :jogos="jogosDaFase(fase)"
+                        :todos-jogos="categoria.games"
+                        colapsavel
+                        :aberto-inicial="faseAbertaInicial(fase)"
+                        @salvar="salvarResultado"
+                        @limpar="limparResultado"
+                    />
+                </template>
+
+                <!-- Adicionar jogo manual (caso especial) -->
+                <section class="card card-compacto">
+                    <h3>Adicionar jogo manualmente</h3>
+
+                    <p class="muted">
+                        Use apenas se precisar criar um confronto
+                        extra fora do chaveamento automático.
+                    </p>
+
+                    <div class="campos-manual">
+                        <select v-model="faseManual">
+                            <option
+                                v-for="fase in ORDEM_MATA_MATA"
+                                :key="fase"
+                                :value="fase"
+                            >
+                                {{ FASES[fase] }}
+                            </option>
+                        </select>
+
+                        <select v-model="atletaA">
+                            <option value="">Atleta A</option>
+
+                            <option
+                                v-for="atleta in classificados"
+                                :key="atleta.nome"
+                                :value="atleta.nome"
+                            >
+                                {{ atleta.rotulo }}
+                            </option>
+                        </select>
+
+                        <select v-model="atletaB">
+                            <option value="">Atleta B</option>
+
+                            <option
+                                v-for="atleta in classificados"
+                                :key="atleta.nome"
+                                :value="atleta.nome"
+                            >
+                                {{ atleta.rotulo }}
+                            </option>
+                        </select>
+
+                        <button
+                            class="primario"
+                            @click="adicionarJogo"
+                        >
+                            Adicionar
+                        </button>
+                    </div>
+                </section>
+            </template>
+
+            <!-- Mata-mata ainda não gerado: prévia projetada -->
+            <template v-else-if="categoria.groups.length">
+                <ChaveamentoMataMata :categoria="categoria" />
+            </template>
+
+            <!-- Estado vazio -->
             <div
                 v-if="!categoria.games.length"
                 class="card vazio"
@@ -205,10 +236,10 @@ import {
 } from '../composables/useCampeonato'
 
 import SeletorCategoria from '../components/campeonato/SeletorCategoria.vue'
+import ChaveamentoMataMata from '../components/campeonato/ChaveamentoMataMata.vue'
 
 import CriarGrupo from '../components/controle/CriarGrupo.vue'
 import GerenciarGrupos from '../components/controle/GerenciarGrupos.vue'
-import GerarChaveamento from '../components/controle/GerarChaveamento.vue'
 import RegistrarResultado from '../components/controle/RegistrarResultado.vue'
 
 const router = useRouter()
@@ -239,22 +270,83 @@ const classificados = computed(() =>
     obterClassificados(categoria.value)
 )
 
-// Jogo manual
+// Há algum jogo de mata-mata já gerado?
+const temMataMataGerado = computed(() =>
+    categoria.value.games.some(
+        jogo => jogo.stage !== 'grupo'
+    )
+)
+
+// Texto contextual da seção mata-mata
+const textoMataMata = computed(() => {
+    if (temMataMataGerado.value) {
+        return 'Resultados do mata-mata. Edite qualquer partida a qualquer momento.'
+    }
+
+    const total = classificados.value.length
+
+    if (!categoria.value.groups.length) {
+        return 'Crie pelo menos um grupo para projetar o chaveamento.'
+    }
+
+    if (total < 2) {
+        return 'Aguardando classificados para projetar o chaveamento.'
+    }
+
+    if (!gruposFinalizados(categoria.value)) {
+        return 'O chaveamento real será gerado automaticamente assim que todos os jogos da fase de grupos forem finalizados. Enquanto isso, veja a prévia abaixo.'
+    }
+
+    return 'O chaveamento será gerado automaticamente em instantes.'
+})
+
+// ─────────────── Colapso das seções ───────────────
+
+// Abre apenas o primeiro grupo por padrão se houver 3 ou mais.
+// Com até 2 grupos, deixa todos abertos (não atrapalha).
+function grupoAbertoInicial(id) {
+    const grupos = categoria.value.groups
+
+    if (grupos.length <= 2) return true
+
+    return grupos[0]?.id === id
+}
+
+// No mata-mata, abre só a fase atual (primeira com jogos sem resultado),
+// mantendo as demais fechadas para não poluir a tela.
+function faseAbertaInicial(fase) {
+    const fases = ORDEM_MATA_MATA.filter(
+        f => jogosDaFase(f).length > 0
+    )
+
+    if (fases.length <= 1) return true
+
+    // Primeira fase com algum jogo sem resultado
+    const faseAtual = fases.find(f =>
+        jogosDaFase(f).some(jogo =>
+            !jogo.bye && (jogo.sa == null || jogo.sb == null)
+        )
+    )
+
+    // Se não houver jogo pendente, deixa a última fase aberta
+    return (faseAtual || fases[fases.length - 1]) === fase
+}
+
+// ─────────────── Jogo manual ───────────────
 const faseManual = ref('oitavas')
 const atletaA = ref('')
 const atletaB = ref('')
 
-// Mensagens
+// ─────────────── Mensagens ───────────────
 const mensagem = ref('')
 
-// Link público
+// ─────────────── Link público ───────────────
 const linkPublico = computed(() =>
     `${window.location.origin}/tabela`
 )
 
 const linkCopiado = ref(false)
 
-// Copiar link público
 async function copiarLink() {
     try {
         await navigator.clipboard.writeText(linkPublico.value)
@@ -358,7 +450,6 @@ async function editarGrupo({ id, nome, atletas }) {
             return
         }
 
-        // Remover mata-mata antigo
         c.games = c.games.filter(
             jogo => jogo.stage === 'grupo'
         )
@@ -367,7 +458,6 @@ async function editarGrupo({ id, nome, atletas }) {
     }
 
     if (!houveAlteracaoAtletas) {
-        // Corrigir nomes mantendo os resultados
         c.games.forEach(jogo => {
             const indiceA = antigos.indexOf(jogo.a)
             const indiceB = antigos.indexOf(jogo.b)
@@ -382,7 +472,6 @@ async function editarGrupo({ id, nome, atletas }) {
         })
 
     } else {
-        // Remover jogos dos atletas excluídos
         c.games = c.games.filter(jogo =>
             jogo.stage !== 'grupo' ||
             (
@@ -394,7 +483,6 @@ async function editarGrupo({ id, nome, atletas }) {
             )
         )
 
-        // Criar jogos dos novos atletas
         const mantidos = atletas.filter(
             nome => !adicionados.includes(nome)
         )
@@ -457,39 +545,7 @@ async function excluirGrupo(id) {
     await persistir('Grupo excluído.')
 }
 
-// Gerar chaveamento
-async function gerar(byes) {
-    const c = categoria.value
-
-    if (!gruposFinalizados(c)) {
-        alert('Finalize todos os jogos da fase de grupos primeiro.')
-        return
-    }
-
-    const temMataMata = c.games.some(
-        jogo => jogo.stage !== 'grupo'
-    )
-
-    if (
-        temMataMata &&
-        !confirm('Os jogos atuais do mata-mata serão substituídos. Continuar?')
-    ) {
-        return
-    }
-
-    try {
-        gerarChaveamento(c, byes)
-
-        resolverJogos(c)
-
-        await persistir('Chaveamento gerado com sucesso.')
-
-    } catch (e) {
-        alert(e.message)
-    }
-}
-
-// Gerar BYEs automaticamente, seguindo a classificação
+// Gera o mata-mata automaticamente assim que os grupos estiverem prontos
 async function verificarChaveamentoAutomatico() {
     const c = categoria.value
 
@@ -528,19 +584,6 @@ async function verificarChaveamentoAutomatico() {
     } catch (e) {
         console.error(e)
     }
-}
-
-// Limpar mata-mata
-async function limparMataMata() {
-    if (!confirm('Apagar todos os jogos do mata-mata?')) return
-
-    categoria.value.games = categoria.value.games.filter(
-        jogo => jogo.stage === 'grupo'
-    )
-
-    categoria.value.byes = []
-
-    await persistir('Mata-mata removido.')
 }
 
 // Adicionar jogo manual
@@ -584,22 +627,31 @@ async function salvarResultado(resultado) {
     jogo.sa = resultado.sa
     jogo.sb = resultado.sb
 
-    // Resolver imediatamente os jogos das próximas fases
     resolverJogos(c)
 
     await persistir('Resultado registrado.')
     await verificarChaveamentoAutomatico()
 }
 
-// Excluir jogo
-async function excluirJogo(id) {
-    if (!confirm('Excluir este jogo?')) return
+// Excluir apenas o resultado do jogo
+async function limparResultado(id) {
+    if (!confirm('Deseja apagar o resultado deste jogo?')) return
 
-    categoria.value.games = categoria.value.games.filter(
-        jogo => jogo.id !== id
+    const c = categoria.value
+
+    const jogo = c.games.find(
+        jogo => jogo.id === id
     )
 
-    await persistir('Jogo excluído.')
+    if (!jogo) return
+
+    jogo.sa = null
+    jogo.sb = null
+    jogo.sets = []
+
+    resolverJogos(c)
+
+    await persistir('Resultado apagado com sucesso.')
 }
 
 // Jogos dos grupos
@@ -640,7 +692,6 @@ watch(
     { immediate: true }
 )
 
-// Verificar se os grupos já estavam finalizados ao abrir o controle
 watch(
     carregando,
     async (valor) => {
@@ -666,23 +717,75 @@ onUnmounted(pararCampeonato)
 </script>
 
 <style scoped>
+/* ───────── Seções ───────── */
+.secao-titulo {
+    margin: 28px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--bd);
+}
+
+.secao-titulo h2 {
+    margin: 0 0 4px;
+    font-size: 1.15rem;
+}
+
+.secao-titulo p {
+    margin: 0;
+    font-size: .88rem;
+    line-height: 1.4;
+}
+
+.sub-titulo {
+    margin: 20px 0 10px;
+    font-size: 1rem;
+    color: var(--mu);
+}
+
+.card-compacto {
+    padding: 16px;
+}
+
+.card-compacto h3 {
+    margin-bottom: 4px;
+    font-size: 1rem;
+}
+
+/* ───────── Campos manuais ───────── */
 .campos-manual {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr auto;
     gap: 8px;
+    margin-top: 12px;
 }
 
-/* Mensagens */
+.campos-manual select,
+.campos-manual button {
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--bd);
+    background: var(--bg);
+    color: var(--tx);
+    font-size: .9rem;
+}
+
+.campos-manual button {
+    cursor: pointer;
+    font-weight: 600;
+    border: none;
+}
+
+/* ───────── Mensagens ───────── */
 .sucesso {
     color: var(--ok);
     font-size: .9rem;
+    margin-top: 8px;
 }
 
 .erro {
     color: var(--danger);
 }
 
-/* Link público */
+/* ───────── Link público ───────── */
 .link-publico {
     display: flex;
     flex-direction: column;
@@ -712,7 +815,7 @@ onUnmounted(pararCampeonato)
     white-space: nowrap;
 }
 
-/* Responsividade */
+/* ───────── Responsividade ───────── */
 @media (max-width: 700px) {
     .campos-manual {
         grid-template-columns: 1fr 1fr;

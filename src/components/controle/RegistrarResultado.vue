@@ -1,166 +1,208 @@
-
 <template>
-    <section class="card">
-        <h2>{{ titulo }}</h2>
-
-        <div v-if="!jogos.length" class="vazio">
-            Nenhum jogo nesta fase.
-        </div>
-
-        <div
-            v-for="jogo in jogos"
-            :key="jogo.id"
-            class="resultado-jogo"
+    <section class="card" :class="{ 'card-colapsavel': colapsavel }">
+        <!-- Cabeçalho: título ou botão de toggle -->
+        <h2
+            v-if="colapsavel"
+            class="titulo-toggle"
+            @click="aberto = !aberto"
         >
-            <!-- Jogo com BYE -->
-            <template v-if="jogo.bye">
-                <ListaJogos
-                    :jogo="jogo"
-                    :jogos="props.todosJogos"
-                />
+            <span class="chevron" :class="{ aberto }">▶</span>
+            <span class="titulo-texto">{{ titulo }}</span>
+            <span class="contador">
+                {{ jogos.length }} jogo{{ jogos.length === 1 ? '' : 's' }}
+            </span>
+        </h2>
 
-                <button
-                    class="perigo"
-                    @click="$emit('excluir', jogo.id)"
-                >
-                    Excluir
-                </button>
-            </template>
+        <h2 v-else>{{ titulo }}</h2>
 
-            <!-- Aguardando adversários -->
-            <template
-                v-else-if="!(jogo._a || jogo.a) || !(jogo._b || jogo.b)"
+        <div v-show="!colapsavel || aberto">
+            <div v-if="!jogos.length" class="vazio">
+                Nenhum jogo nesta fase.
+            </div>
+
+            <div
+                v-for="(jogo, index) in jogos"
+                :key="jogo.id"
+                class="resultado-jogo"
             >
-                <ListaJogos
-                    :jogo="jogo"
-                    :jogos="props.todosJogos"
-                />
-
-                <p class="muted">
-                    Aguardando os adversários serem definidos.
+                <p class="jogo-numero-fase">
+                    {{ titulo }} · Jogo {{ index + 1 }}
                 </p>
 
-                <button
-                    class="perigo"
-                    @click="$emit('excluir', jogo.id)"
+                <!-- Jogo com BYE -->
+                <template v-if="jogo.bye">
+                    <ListaJogos
+                        :jogo="jogo"
+                        :jogos="props.todosJogos"
+                    />
+
+                    <div class="linha botoes-acao">
+                        <button
+                            class="perigo"
+                            @click="$emit('limpar', jogo.id)"
+                        >
+                            Excluir
+                        </button>
+                    </div>
+                </template>
+
+                <!-- Aguardando adversários -->
+                <template
+                    v-else-if="!(jogo._a || jogo.a) || !(jogo._b || jogo.b)"
                 >
-                    Excluir jogo
-                </button>
-            </template>
+                    <ListaJogos
+                        :jogo="jogo"
+                        :jogos="props.todosJogos"
+                    />
 
-            <!-- Resultado já registrado -->
-            <template
-                v-else-if="jogo.sa != null && editando !== jogo.id"
-            >
-                <ListaJogos
-                    :jogo="jogo"
-                    :jogos="props.todosJogos"
-                />
+                    <p class="muted" style="margin-top: 8px;">
+                        Aguardando os adversários serem definidos.
+                    </p>
 
-                <div class="linha">
-                    <button @click="editar(jogo)">
-                        ✏️ Editar
-                    </button>
+                    <div class="linha botoes-acao">
+                        <button
+                            class="perigo"
+                            @click="$emit('limpar', jogo.id)"
+                        >
+                            Limpar Resultado
+                        </button>
+                    </div>
+                </template>
 
-                    <button
-                        class="perigo"
-                        @click="$emit('excluir', jogo.id)"
-                    >
-                        Excluir jogo
-                    </button>
-                </div>
-            </template>
-
-            <!-- Formulário de resultado -->
-            <template v-else>
-                <div
-                    class="editor-sets"
-                    :style="{
-                        '--quantidade-sets': maxSets(jogo.stage)
-                    }"
+                <!-- Resultado já registrado -->
+                <template
+                    v-else-if="jogo.sa != null && editando !== jogo.id"
                 >
-                    <div></div>
+                    <ListaJogos
+                        :jogo="jogo"
+                        :jogos="props.todosJogos"
+                    />
 
+                    <div class="linha botoes-acao">
+                        <button @click="editar(jogo)">
+                            ✏️ Editar
+                        </button>
+
+                        <button
+                            class="perigo"
+                            @click="$emit('limpar', jogo.id)"
+                        >
+                            Limpar Resultado
+                        </button>
+                    </div>
+                </template>
+
+                <!-- Formulário de resultado -->
+                <template v-else>
                     <div
-                        v-for="numero in maxSets(jogo.stage)"
-                        :key="numero"
-                        class="cab"
+                        class="editor-sets"
+                        :style="{
+                            '--quantidade-sets': maxSets(jogo.stage)
+                        }"
                     >
-                        Set {{ numero }}
+                        <!-- Cabeçalho (Set 1, Set 2...) -->
+                        <div class="linha-cabecalho">
+                            <div class="col-atleta"></div>
+                            <div
+                                v-for="numero in maxSets(jogo.stage)"
+                                :key="numero"
+                                class="cab"
+                            >
+                                Set {{ numero }}
+                            </div>
+                        </div>
+
+                        <!-- Atleta A -->
+                        <div class="linha-atleta">
+                            <div class="atleta-nome">
+                                <strong>
+                                    {{ jogo._a || jogo.a }}
+                                    <span v-if="jogo._byeA" class="tag-bye">BYE</span>
+                                </strong>
+                            </div>
+                            <div class="sets-inputs">
+                                <div v-for="numero in maxSets(jogo.stage)" :key="'a' + numero" class="input-wrapper">
+                                    <input
+                                        v-model="obterResultado(jogo.id).setsA[numero - 1]"
+                                        @input="atualizarPlacar(jogo.id)"
+                                        type="number"
+                                        min="0"
+                                        max="99"
+                                        inputmode="numeric"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Atleta B -->
+                        <div class="linha-atleta">
+                            <div class="atleta-nome">
+                                <strong>
+                                    {{ jogo._b || jogo.b }}
+                                    <span v-if="jogo._byeB" class="tag-bye">BYE</span>
+                                </strong>
+                            </div>
+                            <div class="sets-inputs">
+                                <div v-for="numero in maxSets(jogo.stage)" :key="'b' + numero" class="input-wrapper">
+                                    <input
+                                        v-model="obterResultado(jogo.id).setsB[numero - 1]"
+                                        @input="atualizarPlacar(jogo.id)"
+                                        type="number"
+                                        min="0"
+                                        max="99"
+                                        inputmode="numeric"
+                                    />
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <strong>{{ jogo._a || jogo.a }}</strong>
+                    <div class="pontuacao">
+                        <span class="muted">Resultado final (sets):</span>
 
-                    <input
-                        v-for="numero in maxSets(jogo.stage)"
-                        :key="'a' + numero"
-                        v-model="obterResultado(jogo.id).setsA[numero - 1]"
-                        @input="atualizarPlacar(jogo.id)"
-                        type="number"
-                        min="0"
-                        max="99"
-                        inputmode="numeric"
-                    />
+                        <div class="inputs-placar">
+                            <input
+                                v-model="obterResultado(jogo.id).placarA"
+                                type="number"
+                                min="0"
+                                max="9"
+                            />
+                            <b>x</b>
+                            <input
+                                v-model="obterResultado(jogo.id).placarB"
+                                type="number"
+                                min="0"
+                                max="9"
+                            />
+                        </div>
+                    </div>
 
-                    <strong>{{ jogo._b || jogo.b }}</strong>
+                    <div class="linha botoes-acao">
+                        <button
+                            class="primario"
+                            @click="salvarResultado(jogo)"
+                        >
+                            Salvar resultado
+                        </button>
 
-                    <input
-                        v-for="numero in maxSets(jogo.stage)"
-                        :key="'b' + numero"
-                        v-model="obterResultado(jogo.id).setsB[numero - 1]"
-                        @input="atualizarPlacar(jogo.id)"
-                        type="number"
-                        min="0"
-                        max="99"
-                        inputmode="numeric"
-                    />
-                </div>
+                        <button
+                            v-if="editando === jogo.id"
+                            @click="cancelar"
+                        >
+                            Cancelar
+                        </button>
 
-                <div class="pontuacao">
-                    <span class="muted">Resultado em sets:</span>
+                        <button
+                            class="perigo"
+                            @click="$emit('limpar', jogo.id)"
+                        >
+                            Limpar Resultado
+                        </button>
+                    </div>
+                </template>
 
-                    <input
-                        v-model="obterResultado(jogo.id).placarA"
-                        type="number"
-                        min="0"
-                        max="9"
-                    />
-
-                    <b>x</b>
-
-                    <input
-                        v-model="obterResultado(jogo.id).placarB"
-                        type="number"
-                        min="0"
-                        max="9"
-                    />
-                </div>
-
-                <div class="linha">
-                    <button
-                        class="primario"
-                        @click="salvarResultado(jogo)"
-                    >
-                        Salvar resultado
-                    </button>
-
-                    <button
-                        v-if="editando === jogo.id"
-                        @click="cancelar"
-                    >
-                        Cancelar
-                    </button>
-
-                    <button
-                        class="perigo"
-                        @click="$emit('excluir', jogo.id)"
-                    >
-                        Excluir jogo
-                    </button>
-                </div>
-            </template>
-
-            <hr />
+                <hr />
+            </div>
         </div>
     </section>
 </template>
@@ -171,24 +213,18 @@ import ListaJogos from '../campeonato/ListaJogos.vue'
 
 const props = defineProps({
     titulo: String,
-
-    jogos: {
-        type: Array,
-        default: () => []
-    },
-
-    todosJogos: {
-        type: Array,
-        default: () => []
-    }
+    jogos: { type: Array, default: () => [] },
+    todosJogos: { type: Array, default: () => [] },
+    colapsavel: { type: Boolean, default: false },
+    abertoInicial: { type: Boolean, default: true }
 })
 
-const emit = defineEmits(['salvar', 'excluir'])
+const emit = defineEmits(['salvar', 'limpar'])
 
 const editando = ref(null)
 const resultados = ref({})
+const aberto = ref(props.abertoInicial)
 
-// Cria um resultado independente para cada jogo
 function obterResultado(id) {
     if (!resultados.value[id]) {
         resultados.value[id] = {
@@ -198,19 +234,15 @@ function obterResultado(id) {
             placarB: ''
         }
     }
-
     return resultados.value[id]
 }
 
-// Define a quantidade máxima de sets
 function maxSets(fase) {
     return ['semi', 'final'].includes(fase) ? 5 : 3
 }
 
-// Calcula automaticamente o resultado em sets
 function atualizarPlacar(id) {
     const resultado = obterResultado(id)
-
     let vitoriasA = 0
     let vitoriasB = 0
 
@@ -218,25 +250,19 @@ function atualizarPlacar(id) {
         const a = resultado.setsA[i]
         const b = resultado.setsB[i]
 
-        // Ignora sets incompletos ou empatados
         if (a === '' || b === '') continue
         if (Number(a) === Number(b)) continue
 
-        if (Number(a) > Number(b)) {
-            vitoriasA++
-        } else {
-            vitoriasB++
-        }
+        if (Number(a) > Number(b)) vitoriasA++
+        else vitoriasB++
     }
 
     resultado.placarA = String(vitoriasA)
     resultado.placarB = String(vitoriasB)
 }
 
-// Carrega os dados de uma partida para edição
 function editar(jogo) {
     editando.value = jogo.id
-
     const resultado = obterResultado(jogo.id)
 
     resultado.setsA = ['', '', '', '', '']
@@ -251,16 +277,11 @@ function editar(jogo) {
     resultado.placarB = String(jogo.sb)
 }
 
-// Cancela a edição
 function cancelar() {
-    if (editando.value) {
-        delete resultados.value[editando.value]
-    }
-
+    if (editando.value) delete resultados.value[editando.value]
     editando.value = null
 }
 
-// Valida e salva o resultado
 function salvarResultado(jogo) {
     const resultado = obterResultado(jogo.id)
     const sets = []
@@ -311,70 +332,197 @@ function salvarResultado(jogo) {
         sb: Number(resultado.placarB)
     })
 
-    // Limpa somente os dados desta partida
     delete resultados.value[jogo.id]
-
-    if (editando.value === jogo.id) {
-        editando.value = null
-    }
+    if (editando.value === jogo.id) editando.value = null
 }
 </script>
 
 <style scoped>
+/* ───────── Título clicável ───────── */
+.titulo-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+    padding: 4px 0;
+    transition: color .15s ease;
+}
+.titulo-toggle:hover { color: var(--pr); }
+.chevron {
+    display: inline-block;
+    font-size: .75rem;
+    transition: transform .2s ease;
+    color: var(--mu);
+}
+.chevron.aberto { transform: rotate(90deg); }
+.titulo-texto { flex: 1; }
+.contador {
+    font-size: .78rem;
+    font-weight: 500;
+    color: var(--mu);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--bd);
+}
+
+/* ───────── Jogos ───────── */
+.jogo-numero-fase {
+    margin: 0 0 10px;
+    font-size: .78rem;
+    color: var(--mu);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
 .resultado-jogo {
-    padding: 12px 0;
+    padding: 16px 0;
     border-bottom: 1px solid var(--bd);
 }
+.resultado-jogo:last-child { border-bottom: 0; }
+.tag-bye {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--pr);
+    color: var(--prt, #fff);
+    font-size: .68rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
 
+/* ───────── Editor de sets ───────── */
 .editor-sets {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 16px 0;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--bd);
+}
+.linha-cabecalho, .linha-atleta {
     display: grid;
-    grid-template-columns:
-        minmax(90px, 1fr)
-        repeat(var(--quantidade-sets), minmax(38px, 52px));
-    gap: 6px;
+    grid-template-columns: minmax(90px, 1fr) repeat(var(--quantidade-sets), minmax(38px, 52px));
+    gap: 8px;
     align-items: center;
-    margin: 12px 0;
 }
-
-.editor-sets .cab {
-    color: var(--mu);
-    font-size: .75rem;
-    text-align: center;
-}
+.cab { color: var(--mu); font-size: .75rem; text-align: center; }
+.atleta-nome { display: flex; align-items: center; }
+.sets-inputs { display: contents; }
+.input-wrapper { display: flex; align-items: center; justify-content: center; }
 
 .editor-sets input {
+    width: 100%;
     text-align: center;
-    padding: 8px 2px;
+    padding: 10px 2px;
+    border-radius: 8px;
+    border: 1px solid var(--bd);
+    background: var(--card);
+    color: var(--tx);
+    font-size: 1rem;
 }
 
+/* ───────── Pontuação ───────── */
 .pontuacao {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    background: var(--bg);
+    border-radius: 10px;
+    border: 1px solid var(--bd);
 }
-
+.inputs-placar { display: flex; align-items: center; gap: 8px; }
 .pontuacao input {
-    max-width: 65px;
+    width: 55px;
     text-align: center;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid var(--bd);
+    background: var(--card);
+    color: var(--tx);
+    font-size: 1.1rem;
+    font-weight: 700;
 }
 
-hr {
-    border: 0;
-    border-top: 1px solid var(--bd);
-    margin: 14px 0 0;
+/* ───────── Botões ───────── */
+.linha.botoes-acao {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
 }
+.linha.botoes-acao button {
+    flex: 1 1 auto;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--bd);
+    background: var(--card);
+    color: var(--tx);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: .92rem;
+}
+.linha.botoes-acao button.primario {
+    background: var(--pr);
+    color: var(--prt, #fff);
+    border: none;
+}
+.linha.botoes-acao button.perigo {
+    background: transparent;
+    color: var(--danger, #F85149);
+    border-color: var(--danger, #F85149);
+}
+hr { border: 0; border-top: 1px solid var(--bd); margin: 16px 0 0; }
 
-@media (max-width: 480px) {
+/* ───────── Mobile ───────── */
+@media (max-width: 520px) {
+    /* Mantém o grid lado a lado, apenas reduz os espaçamentos e tamanhos */
+    .linha-cabecalho, .linha-atleta {
+        grid-template-columns: minmax(65px, 1fr) repeat(var(--quantidade-sets), minmax(34px, 1fr));
+        gap: 4px;
+    }
+
+    .atleta-nome {
+        font-size: 1rem;
+        overflow-wrap: anywhere;
+    }
+
+    .cab {
+        font-size: 0.7rem;
+    }
+
     .editor-sets {
-        gap: 3px;
-        grid-template-columns:
-            minmax(75px, 1fr)
-            repeat(var(--quantidade-sets), minmax(30px, 1fr));
+        padding: 10px 8px;
     }
 
     .editor-sets input {
-        font-size: .82rem;
+        padding: 8px 0;
+        font-size: 0.95rem;
+    }
+
+    .pontuacao {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .inputs-placar {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .linha.botoes-acao {
+        flex-direction: column;
+    }
+
+    .linha.botoes-acao button {
+        width: 100%;
     }
 }
 </style>

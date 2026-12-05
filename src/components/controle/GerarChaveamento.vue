@@ -1,74 +1,64 @@
 
 <template>
-    <section class="card">
-        <h2>Chaveamento automático</h2>
+    <section class="gerar-chaveamento">
+        <div class="cabecalho-chaveamento">
+            <h3>Chaveamento automático</h3>
 
-        <p class="muted">
-            {{ classificados.length }} classificados.
-            A chave será organizada na próxima potência de 2.
-        </p>
-
-        <template v-if="classificados.length < 2">
-            <p class="muted">
-                É necessário ter pelo menos 2 classificados.
+            <p>
+                {{ total }} classificados.
+                A chave será organizada na próxima potência de 2.
             </p>
-        </template>
+        </div>
 
-        <template v-else-if="tamanho > 16">
-            <p class="erro">
-                O chaveamento aceita até 16 classificados.
-            </p>
-        </template>
+        <div v-if="total < 2" class="erro">
+            É necessário ter pelo menos 2 classificados.
+        </div>
+
+        <div v-else-if="tamanho > 16" class="erro">
+            O limite é de 16 classificados.
+        </div>
 
         <template v-else>
-            <p v-if="quantidadeByes > 0" class="muted">
-                Selecione {{ quantidadeByes }} atleta(s) que
-                receberão BYE (chapéu) e avançarão diretamente.
-            </p>
+            <div v-if="quantidadeByes > 0" class="informacao-bye">
+                <h4>Atletas que receberão BYE</h4>
 
-            <label
-                v-for="atleta in classificados"
-                :key="atleta.nome"
-                class="check-bye"
-            >
-                <input
-                    type="checkbox"
-                    :value="atleta.nome"
-                    v-model="selecionados"
-                    :disabled="
-                        !selecionados.includes(atleta.nome) &&
-                        selecionados.length >= quantidadeByes
-                    "
-                />
+                <p>
+                    {{ quantidadeByes }} atleta(s) avançarão
+                    automaticamente para a próxima fase.
+                </p>
 
-                {{ atleta.rotulo }}
-            </label>
+                <ul v-if="atletasComBye.length">
+                    <li
+                        v-for="(atleta, index) in atletasComBye"
+                        :key="atleta.nome"
+                    >
+                        <span>{{ atleta.rotulo }}</span>
+                        <span class="numero-bye">BYE</span>
+                    </li>
+                </ul>
 
-            <p v-if="quantidadeByes === 0" class="muted">
-                Não é necessário BYE para esta quantidade de atletas.
-            </p>
-
-            <div class="linha">
-                <button
-                    class="primario"
-                    @click="$emit('gerar', selecionados)"
-                >
-                    Gerar chaveamento
-                </button>
-
-                <button
-                    class="perigo"
-                    @click="$emit('limpar')"
-                >
-                    Limpar mata-mata
-                </button>
+                <p v-else class="aguardando-bye">
+                    O BYE será definido automaticamente pelo ranking geral.
+                </p>
             </div>
+
+            <div v-else class="sem-bye">
+                Todos os classificados participarão da primeira rodada.
+            </div>
+
+            <button
+                type="button"
+                class="botao-gerar"
+                @click="$emit('gerar')"
+            >
+                Gerar chaveamento
+            </button>
         </template>
     </section>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({
     classificados: {
@@ -82,9 +72,7 @@ const props = defineProps({
     }
 })
 
-defineEmits(['gerar', 'limpar'])
-
-const selecionados = ref([...props.byes])
+defineEmits(['gerar'])
 
 const total = computed(() => props.classificados.length)
 
@@ -98,35 +86,89 @@ const tamanho = computed(() => {
     return numero
 })
 
-const quantidadeByes = computed(() =>
-    Math.max(0, tamanho.value - total.value)
-)
+const quantidadeByes = computed(() => {
+    return Math.max(0, tamanho.value - total.value)
+})
 
-watch(
-    () => props.byes,
-    novosByes => {
-        selecionados.value = [...novosByes]
-    }
-)
+const atletasComBye = computed(() => {
+    return props.classificados.filter(atleta =>
+        props.byes.includes(atleta.nome)
+    )
+})
 </script>
 
 <style scoped>
-.check-bye {
+.gerar-chaveamento {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.cabecalho-chaveamento h3 {
+    margin-bottom: 6px;
+}
+
+.cabecalho-chaveamento p,
+.informacao-bye p {
+    color: var(--mu);
+    font-size: 14px;
+}
+
+.informacao-bye {
+    padding: 16px;
+    border: 1px solid var(--bd);
+    border-radius: 12px;
+    background: var(--card);
+}
+
+.informacao-bye h4 {
+    margin-bottom: 6px;
+}
+
+.informacao-bye ul {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.informacao-bye li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 9px 0;
+    justify-content: space-between;
+    gap: 12px;
 }
 
-.check-bye input {
-    width: auto;
+.numero-bye {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--pr);
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
 }
 
-.linha {
-    margin-top: 14px;
+.sem-bye,
+.erro,
+.aguardando-bye {
+    font-size: 14px;
+    color: var(--mu);
 }
 
 .erro {
-    color: var(--danger);
+    color: #F85149;
+}
+
+.botao-gerar {
+    padding: 12px 18px;
+    margin-bottom: 5px;
+    border: none;
+    border-radius: 8px;
+    background: var(--pr);
+    color: var(--prt);
+    font-weight: 600;
+    cursor: pointer;
 }
 </style>
