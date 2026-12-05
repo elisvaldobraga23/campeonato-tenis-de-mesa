@@ -369,6 +369,34 @@ function gerarId() {
         : Math.random().toString(36).slice(2)
 }
 
+// ─────────────── Lógica de Rodízio (Round Robin) ───────────────
+function gerarConfrontosRoundRobin(atletas) {
+    let lista = [...atletas]
+    const temBye = lista.length % 2 !== 0
+    if (temBye) lista.push(null) // Se for ímpar, adiciona um "fantasma"
+
+    const n = lista.length
+    const rodadas = n - 1
+    const jogosPorRodada = n / 2
+    const confrontos = []
+
+    for (let r = 0; r < rodadas; r++) {
+        for (let i = 0; i < jogosPorRodada; i++) {
+            const a = lista[i]
+            const b = lista[n - 1 - i]
+
+            // Ignora o jogo contra o "fantasma"
+            if (a !== null && b !== null) {
+                confrontos.push({ a, b })
+            }
+        }
+        // Rotaciona a lista (mantém o primeiro fixo, gira o resto)
+        const ultimo = lista.pop()
+        lista.splice(1, 0, ultimo)
+    }
+    return confrontos
+}
+
 // Salvar dados
 async function persistir(texto = 'Alterações salvas.') {
     try {
@@ -386,6 +414,7 @@ async function persistir(texto = 'Alterações salvas.') {
 }
 
 // Criar grupo
+// Criar grupo
 async function criarGrupo({ nome, atletas }) {
     const grupo = {
         id: gerarId(),
@@ -395,116 +424,84 @@ async function criarGrupo({ nome, atletas }) {
 
     categoria.value.groups.push(grupo)
 
-    for (let i = 0; i < atletas.length; i++) {
-        for (let j = i + 1; j < atletas.length; j++) {
-            categoria.value.games.push({
-                id: gerarId(),
-                stage: 'grupo',
-                group: grupo.id,
-                a: atletas[i],
-                b: atletas[j],
-                sa: null,
-                sb: null,
-                sets: []
-            })
-        }
-    }
+    // Gera os jogos usando o rodízio
+    const confrontos = gerarConfrontosRoundRobin(atletas)
+
+    confrontos.forEach(confronto => {
+        categoria.value.games.push({
+            id: gerarId(),
+            stage: 'grupo',
+            group: grupo.id,
+            a: confronto.a,
+            b: confronto.b,
+            sa: null,
+            sb: null,
+            sets: []
+        })
+    })
 
     await persistir('Grupo criado com sucesso.')
 }
 
 // Editar grupo
+// Editar grupo
+// Editar grupo
 async function editarGrupo({ id, nome, atletas }) {
     const c = categoria.value
-
     const grupo = c.groups.find(g => g.id === id)
-
     if (!grupo) return
 
     const antigos = [...grupo.players]
+    const houveMudancaQtd = antigos.length !== atletas.length
+    const temMataMata = c.games.some(jogo => jogo.stage !== 'grupo')
 
-    const removidos = antigos.filter(
-        nome => !atletas.includes(nome)
-    )
-
-    const adicionados = atletas.filter(
-        nome => !antigos.includes(nome)
-    )
-
-    const houveAlteracaoAtletas =
-        removidos.length > 0 ||
-        adicionados.length > 0
-
-    if (houveAlteracaoAtletas) {
-        const temMataMata = c.games.some(
-            jogo => jogo.stage !== 'grupo'
-        )
-
+    if (houveMudancaQtd) {
+        // --- LÓGICA PARA ADIÇÃO OU REMOÇÃO DE ATLETAS ---
         if (
             temMataMata &&
             !confirm(
-                'A alteração dos atletas modificará os classificados. ' +
+                'A alteração na quantidade de atletas modificará os classificados. ' +
                 'Deseja remover o mata-mata atual e continuar?'
             )
         ) {
             return
         }
 
-        c.games = c.games.filter(
-            jogo => jogo.stage === 'grupo'
+        c.games = c.games.filter(jogo => jogo.stage === 'grupo')
+        c.byes = []
+
+        // Apaga todos os jogos antigos desse grupo
+        c.games = c.games.filter(jogo => 
+            !(jogo.stage === 'grupo' && jogo.group === id)
         )
 
-        c.byes = []
-    }
-
-    if (!houveAlteracaoAtletas) {
-        c.games.forEach(jogo => {
-            const indiceA = antigos.indexOf(jogo.a)
-            const indiceB = antigos.indexOf(jogo.b)
-
-            if (indiceA !== -1) {
-                jogo.a = atletas[indiceA]
-            }
-
-            if (indiceB !== -1) {
-                jogo.b = atletas[indiceB]
-            }
+        // Gera os novos jogos usando o rodízio
+        const confrontos = gerarConfrontosRoundRobin(atletas)
+        confrontos.forEach(confronto => {
+            c.games.push({
+                id: gerarId(),
+                stage: 'grupo',
+                group: id,
+                a: confronto.a,
+                b: confronto.b,
+                sa: null,
+                sb: null,
+                sets: []
+            })
         })
 
     } else {
-        c.games = c.games.filter(jogo =>
-            jogo.stage !== 'grupo' ||
-            (
-                jogo.group !== id ||
-                (
-                    atletas.includes(jogo.a) &&
-                    atletas.includes(jogo.b)
-                )
-            )
-        )
+        // --- LÓGICA PARA APENAS RENOMEAÇÃO (MANTÉM OS RESULTADOS) ---
+        const mapaRenomeacao = {}
+        antigos.forEach((antigo, index) => {
+            if (antigo !== atletas[index]) {
+                mapaRenomeacao[antigo] = atletas[index]
+            }
+        })
 
-        const mantidos = atletas.filter(
-            nome => !adicionados.includes(nome)
-        )
-
-        adicionados.forEach((novo, indice) => {
-            const anteriores = [
-                ...mantidos,
-                ...adicionados.slice(0, indice)
-            ]
-
-            anteriores.forEach(outro => {
-                c.games.push({
-                    id: gerarId(),
-                    stage: 'grupo',
-                    group: id,
-                    a: outro,
-                    b: novo,
-                    sa: null,
-                    sb: null,
-                    sets: []
-                })
-            })
+        c.games.forEach(jogo => {
+            if (mapaRenomeacao[jogo.a]) jogo.a = mapaRenomeacao[jogo.a]
+            if (mapaRenomeacao[jogo.b]) jogo.b = mapaRenomeacao[jogo.b]
         })
     }
 
