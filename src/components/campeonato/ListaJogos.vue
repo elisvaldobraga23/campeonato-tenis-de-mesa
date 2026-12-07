@@ -71,7 +71,10 @@ function obterNomeParticipante(jogo, lado) {
     
     // 1. Se o atleta já está definido diretamente neste jogo
     const nome = jogo[`_${L}`] || jogo[L]
-    if (nome) return nome
+    if (nome) {
+        const classificacao = jogo[`seed${lado}`]
+        return classificacao ? `${classificacao} — ${nome}` : nome
+    }
 
     // 2. Se depende de uma partida anterior
     const origemId = jogo[`src${lado}`]

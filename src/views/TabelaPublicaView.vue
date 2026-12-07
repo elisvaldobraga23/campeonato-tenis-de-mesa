@@ -79,6 +79,26 @@
                         Os grupos ainda não foram criados.
                     </div>
 
+                    <section
+                        v-if="empatesDesempatePendentes.length"
+                        class="card aviso-sorteio-publico"
+                    >
+                        <h3>Desempate aguardando sorteio</h3>
+                        <p class="muted">
+                            A classificação desses grupos será definida após
+                            o sorteio realizado pelo organizador.
+                        </p>
+                        <ul>
+                            <li
+                                v-for="empate in empatesDesempatePendentes"
+                                :key="empate.chave"
+                            >
+                                {{ empate.grupoNome }}:
+                                {{ empate.atletas.join(', ') }}
+                            </li>
+                        </ul>
+                    </section>
+
                     <TabelaGrupo
                         v-for="grupo in categoria.groups"
                         :key="grupo.id"
@@ -140,9 +160,6 @@
                             </table>
                         </div>
 
-                        <p class="muted mt-3" style="font-size: .8rem;">
-                            Critérios de desempate: Pontos > Saldo de Sets > Sets Pró.
-                        </p>
                     </section>
                 </template>
 
@@ -186,7 +203,11 @@
                         </template>
 
                         <!-- Mata-mata -->
-                        <ChaveamentoMataMata :categoria="categoria" />
+                        <ChaveamentoMataMata
+                            :categoria="categoria"
+                            :fases-fechadas="fasesMataMataFechadas"
+                            @alternar-fase="toggleFaseMataMata"
+                        />
 
                         <!-- Pódio -->
                         <section v-if="podio" class="card podio">
@@ -256,11 +277,13 @@ const {
     iniciarCampeonato,
     pararCampeonato,
     calcularClassificacao,
+    obterEmpatesDesempate,
     resolverJogos
 } = useCampeonato()
 
 const categoriaSelecionada = ref('')
 const aba = ref('grupos')
+const fasesMataMataFechadas = ref({})
 
 const categoria = computed(() => {
     return estado.cats[categoriaSelecionada.value] || {
@@ -280,6 +303,11 @@ const jogosGrupo = computed(() =>
     categoria.value.games.filter(jogo =>
         jogo.stage === 'grupo'
     )
+)
+
+const empatesDesempatePendentes = computed(() =>
+    obterEmpatesDesempate(categoria.value)
+        .filter(empate => !empate.resolvido)
 )
 
 function selecionarCategoria(nome) {
@@ -339,6 +367,10 @@ function toggleGrupo(id) {
 
 function estaAberto(id) {
     return !gruposFechados.value[id]
+}
+
+function toggleFaseMataMata(fase) {
+    fasesMataMataFechadas.value[fase] = !fasesMataMataFechadas.value[fase]
 }
 
 // ─────────────── Pódio ───────────────

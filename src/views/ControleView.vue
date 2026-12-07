@@ -5,7 +5,7 @@
             <h1>🏓 Controle do Campeonato</h1>
 
             <div class="linha">
-                <RouterLink to="/tabela">
+                <RouterLink class="link-tabela-pub" to="/tabela"  target="_blank">
                     Ver tabela pública
                 </RouterLink>
 
@@ -105,6 +105,11 @@
                 />
             </template>
 
+            <SorteioDesempate
+                :empates="empatesDesempate"
+                @sortear="executarSorteioDesempate"
+            />
+
             <!-- ═══════════════════════════════════════════════════════ -->
             <!-- MATA-MATA                                               -->
             <!-- ═══════════════════════════════════════════════════════ -->
@@ -118,6 +123,24 @@
 
             <!-- Mata-mata já gerado: painéis editáveis -->
             <template v-if="temMataMataGerado">
+                <section v-if="chaveamentoIncompleto" class="card aviso-chaveamento">
+                    <h3>Chaveamento incompleto</h3>
+                    <p class="muted">
+                        A quantidade de partidas não corresponde às fases necessárias para os classificados.
+                        Com quatro classificados, por exemplo, devem existir duas semifinais e uma final.
+                    </p>
+                    <button
+                        v-if="!mataMataTemResultado"
+                        class="primario"
+                        @click="regerarChaveamento"
+                    >
+                        Recriar chaveamento sem resultados
+                    </button>
+                    <p v-else class="muted">
+                        Há resultados registrados no mata-mata. Apague esses resultados antes de recriar o chaveamento.
+                    </p>
+                </section>
+
                 <template
                     v-for="fase in ORDEM_MATA_MATA"
                     :key="fase"
@@ -241,6 +264,7 @@ import ChaveamentoMataMata from '../components/campeonato/ChaveamentoMataMata.vu
 import CriarGrupo from '../components/controle/CriarGrupo.vue'
 import GerenciarGrupos from '../components/controle/GerenciarGrupos.vue'
 import RegistrarResultado from '../components/controle/RegistrarResultado.vue'
+import SorteioDesempate from '../components/controle/SorteioDesempate.vue'
 
 const router = useRouter()
 
@@ -254,9 +278,12 @@ const {
     salvar,
     obterCategoria,
     obterClassificados,
+    obterEmpatesDesempate,
+    sortearDesempate,
     resolverJogos,
     gerarChaveamento,
-    gruposFinalizados
+    gruposFinalizados,
+    identificarFase
 } = useCampeonato()
 
 // Categoria ativa
@@ -270,12 +297,44 @@ const classificados = computed(() =>
     obterClassificados(categoria.value)
 )
 
+const empatesDesempate = computed(() =>
+    obterEmpatesDesempate(categoria.value)
+)
+
 // Há algum jogo de mata-mata já gerado?
 const temMataMataGerado = computed(() =>
     categoria.value.games.some(
         jogo => jogo.stage !== 'grupo'
     )
 )
+
+const mataMataTemResultado = computed(() =>
+    categoria.value.games.some(jogo =>
+        jogo.stage !== 'grupo' && (jogo.sa != null || jogo.sb != null)
+    )
+)
+
+const chaveamentoIncompleto = computed(() => {
+    const c = categoria.value
+    if (!temMataMataGerado.value || !gruposFinalizados(c)) return false
+
+    const classificados = obterClassificados(c).length
+    if (classificados < 2 || classificados > 16) return false
+
+    let tamanho = 1
+    while (tamanho < classificados) tamanho *= 2
+
+    let jogosNaFase = tamanho / 2
+    const esperados = new Map()
+    while (jogosNaFase >= 1) {
+        esperados.set(identificarFase(jogosNaFase * 2), jogosNaFase)
+        jogosNaFase /= 2
+    }
+
+    return [...esperados].some(([fase, quantidade]) =>
+        c.games.filter(jogo => jogo.stage === fase).length < quantidade
+    )
+})
 
 // Texto contextual da seção mata-mata
 const textoMataMata = computed(() => {
@@ -291,6 +350,10 @@ const textoMataMata = computed(() => {
 
     if (total < 2) {
         return 'Aguardando classificados para projetar o chaveamento.'
+    }
+
+    if (empatesDesempate.value.some(empate => !empate.resolvido)) {
+        return 'Resolva os empates pelo sorteio acima para definir a classificação e gerar o mata-mata.'
     }
 
     if (!gruposFinalizados(categoria.value)) {
@@ -583,6 +646,42 @@ async function verificarChaveamentoAutomatico() {
     }
 }
 
+async function regerarChaveamento() {
+    const c = categoria.value
+    if (mataMataTemResultado.value) return
+
+    const q = obterClassificados(c)
+    let tamanho = 1
+    while (tamanho < q.length) tamanho *= 2
+    if (q.length < 2 || tamanho > 16) return
+
+    const quantidadeByes = tamanho - q.length
+    const byes = [...q]
+        .sort((a, b) => a.pos - b.pos || b.pontos - a.pontos || b.saldo - a.saldo)
+        .slice(0, quantidadeByes)
+        .map(atleta => atleta.nome)
+
+    try {
+        gerarChaveamento(c, byes)
+        resolverJogos(c)
+        await persistir('Chaveamento recriado com as fases completas.')
+    } catch (e) {
+        alert(`Não foi possível recriar o chaveamento: ${e.message}`)
+    }
+}
+
+async function executarSorteioDesempate(chave) {
+    try {
+        sortearDesempate(categoria.value, chave)
+        resolverJogos(categoria.value)
+
+        await persistir('Sorteio de desempate salvo.')
+        await verificarChaveamentoAutomatico()
+    } catch (e) {
+        alert(`Não foi possível realizar o sorteio: ${e.message}`)
+    }
+}
+
 // Adicionar jogo manual
 async function adicionarJogo() {
     if (
@@ -646,9 +745,20 @@ async function limparResultado(id) {
     jogo.sb = null
     jogo.sets = []
 
+    // Se um jogo de grupo voltar a ficar pendente, o mata-mata foi
+    // calculado com uma classificação antiga e precisa voltar à prévia.
+    if (jogo.stage === 'grupo') {
+        c.games = c.games.filter(partida => partida.stage === 'grupo')
+        c.byes = []
+    }
+
     resolverJogos(c)
 
-    await persistir('Resultado apagado com sucesso.')
+    await persistir(
+        jogo.stage === 'grupo'
+            ? 'Resultado apagado. O mata-mata voltou à prévia até a fase de grupos ser finalizada novamente.'
+            : 'Resultado apagado com sucesso.'
+    )
 }
 
 // Jogos dos grupos
@@ -714,6 +824,11 @@ onUnmounted(pararCampeonato)
 </script>
 
 <style scoped>
+
+.link-tabela-pub{
+    text-decoration: none;
+}
+
 /* ───────── Seções ───────── */
 .secao-titulo {
     margin: 28px 0 12px;
@@ -724,6 +839,7 @@ onUnmounted(pararCampeonato)
 .secao-titulo h2 {
     margin: 0 0 4px;
     font-size: 1.15rem;
+    
 }
 
 .secao-titulo p {

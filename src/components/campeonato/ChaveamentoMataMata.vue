@@ -4,7 +4,6 @@
     </div>
 
     <template v-else>
-        <!-- Aviso de prévia -->
         <div v-if="!temJogosReais" class="card aviso-preview">
             <p>
                 🏆 <strong>Chaveamento projetado do mata-mata</strong>
@@ -25,78 +24,140 @@
             :key="fase"
             class="card fase-mata-mata"
         >
-            <h2>{{ FASES[fase] }}</h2>
+            <h2 class="titulo-toggle" @click="$emit('alternar-fase', fase)">
+                <span class="chevron" :class="{ aberto: faseAberta(fase) }">▶</span>
+                <span class="crescer">{{ tituloFase(fase) }}</span>
+                <span class="contador">{{ jogosDaFase(fase).length }} jogos</span>
+            </h2>
 
-            <div class="jogos-lista">
-                <div
-                    v-for="jogo in jogosDaFase(fase)"
-                    :key="jogo.id || jogo.numero"
-                    class="jogo-card"
-                    :class="{ 'jogo-bye': ehBye(jogo) }"
+            <div v-show="faseAberta(fase)" class="jogos-lista">
+                <template
+                    v-for="(jogo, index) in jogosOrdenadosDaFase(fase)"
+                    :key="jogo.id || jogo.chaveVisual || `${fase}-${index}`"
                 >
-                    <div class="jogo-cabecalho">
-                        <span class="jogo-numero">
-                            {{ FASES[fase] }} · Jogo {{ jogo.numero }}
-                        </span>
-
-                        <span v-if="ehBye(jogo)" class="badge-bye">
-                            BYE
-                        </span>
-                    </div>
-
-                    <!-- Layout de BYE -->
-                    <div v-if="ehBye(jogo)" class="jogo-bye-unico">
-                        <span class="bye-nome">
-                            {{ textoSlot(jogo, 'a').nome }}
-                        </span>
-
-                        <span class="bye-selo">
-                            Classificado
-                        </span>
-                    </div>
-
-                    <!-- Layout Normal: Nome | Placar | Nome -->
-                    <div v-else class="jogo-confronto">
-                        <div 
-                            class="atleta-slot esquerda" 
-                            :class="{ vencedor: temResultado(jogo) && jogo.sa > jogo.sb }"
-                        >
-                            <span class="nome-atleta">{{ textoSlot(jogo, 'a').nome }}</span>
-                            <span v-if="textoSlot(jogo, 'a').isBye" class="tag-bye">BYE</span>
-                        </div>
-
-                        <div class="placar-central">
-                            <template v-if="temResultado(jogo)">
-                                <span>{{ jogo.sa }}</span>
-                                <span class="x">x</span>
-                                <span>{{ jogo.sb }}</span>
-                            </template>
-                            <template v-else>
-                                <span class="vs">vs</span>
-                            </template>
-                        </div>
-
-                        <div 
-                            class="atleta-slot direita" 
-                            :class="{ vencedor: temResultado(jogo) && jogo.sb > jogo.sa }"
-                        >
-                            <span class="nome-atleta">{{ textoSlot(jogo, 'b').nome }}</span>
-                            <span v-if="textoSlot(jogo, 'b').isBye" class="tag-bye">BYE</span>
-                        </div>
-                    </div>
-
-                    <!-- Sets (Formato 11-2 · 11-2) -->
-                    <div v-if="temResultado(jogo) && jogo.sets?.length" class="jogo-resultado">
-                        {{ jogo.sets.map(set => `${set[0]}-${set[1]}`).join(' · ') }}
-                    </div>
-
-                    <p
-                        v-else-if="ehBye(jogo)"
-                        class="muted jogo-bye-texto"
+                    <h3
+                        v-if="
+                            ehFasePreliminar(fase) &&
+                            quantidadePartidas(fase) > 0 &&
+                            index === 0
+                        "
+                        class="subtitulo-separacao"
                     >
-                        Avança automaticamente para a próxima fase.
-                    </p>
-                </div>
+                        Partidas preliminares
+                    </h3>
+
+                    <h3
+                        v-if="
+                            ehFasePreliminar(fase) &&
+                            ehBye(jogo) &&
+                            index === quantidadePartidas(fase)
+                        "
+                        class="subtitulo-separacao"
+                    >
+                        Atletas com BYE
+                    </h3>
+
+                    <div
+                        class="jogo-card"
+                        :class="{ 'jogo-bye': ehBye(jogo) }"
+                    >
+                        <div class="jogo-cabecalho">
+                            <span class="jogo-numero">
+                                <template v-if="ehBye(jogo)">
+                                    Classificado por BYE
+                                </template>
+                                <template v-else>
+                                    {{ tituloFase(fase) }} · Jogo {{ jogo.numero }}
+                                </template>
+                            </span>
+
+                            <span v-if="ehBye(jogo)" class="badge-bye">
+                                BYE
+                            </span>
+                        </div>
+
+                        <div v-if="ehBye(jogo)" class="jogo-bye-unico">
+                            <span class="bye-nome">
+                                <small v-if="textoSlot(jogo, 'a').seed" class="rotulo-seed">{{ textoSlot(jogo, 'a').seed }}</small>
+                                {{ textoSlot(jogo, 'a').nome }}
+                            </span>
+
+                            <span class="bye-selo">
+                                Classificado
+                            </span>
+                        </div>
+
+                        <div v-else class="jogo-confronto">
+                            <div
+                                class="atleta-slot esquerda"
+                                :class="{
+                                    vencedor:
+                                        temResultado(jogo) &&
+                                        jogo.sa > jogo.sb
+                                }"
+                            >
+                                <span class="nome-atleta">
+                                    <small v-if="textoSlot(jogo, 'a').seed" class="rotulo-seed">{{ textoSlot(jogo, 'a').seed }}</small>
+                                    {{ textoSlot(jogo, 'a').nome }}
+                                </span>
+
+                                <span
+                                    v-if="textoSlot(jogo, 'a').isBye"
+                                    class="tag-bye"
+                                >
+                                    BYE
+                                </span>
+                            </div>
+
+                            <div class="placar-central">
+                                <template v-if="temResultado(jogo)">
+                                    <span>{{ jogo.sa }}</span>
+                                    <span class="x">x</span>
+                                    <span>{{ jogo.sb }}</span>
+                                </template>
+
+                                <template v-else>
+                                    <span class="vs">vs</span>
+                                </template>
+                            </div>
+
+                            <div
+                                class="atleta-slot direita"
+                                :class="{
+                                    vencedor:
+                                        temResultado(jogo) &&
+                                        jogo.sb > jogo.sa
+                                }"
+                            >
+                                <span class="nome-atleta">
+                                    <small v-if="textoSlot(jogo, 'b').seed" class="rotulo-seed">{{ textoSlot(jogo, 'b').seed }}</small>
+                                    {{ textoSlot(jogo, 'b').nome }}
+                                </span>
+
+                                <span
+                                    v-if="textoSlot(jogo, 'b').isBye"
+                                    class="tag-bye"
+                                >
+                                    BYE
+                                </span>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="temResultado(jogo) && jogo.sets?.length"
+                            class="jogo-resultado"
+                        >
+                            {{ jogo.sets.map(set => `${set[0]}-${set[1]}`).join(' · ') }}
+                        </div>
+
+                        <p
+                            v-else-if="ehBye(jogo)"
+                            class="muted jogo-bye-texto"
+                        >
+                            Avança automaticamente para a próxima fase.
+                        </p>
+                    </div>
+                </template>
             </div>
         </section>
     </template>
@@ -114,8 +175,14 @@ const props = defineProps({
     categoria: {
         type: Object,
         required: true
+    },
+    fasesFechadas: {
+        type: Object,
+        default: () => ({})
     }
 })
+
+defineEmits(['alternar-fase'])
 
 const { preverChaveamento } = useCampeonato()
 
@@ -125,6 +192,7 @@ const temJogosReais = computed(() =>
 
 const preview = computed(() => {
     if (temJogosReais.value) return null
+
     try {
         return preverChaveamento(props.categoria)
     } catch {
@@ -134,16 +202,22 @@ const preview = computed(() => {
 
 const jogosReais = computed(() => {
     if (!temJogosReais.value) return {}
+
     const resultado = {}
+
     ORDEM_MATA_MATA.forEach(fase => {
-        const games = props.categoria.games.filter(j => j.stage === fase)
-        if (games.length) {
-            resultado[fase] = games.map((jogo, indice) => ({
+        const jogos = props.categoria.games.filter(
+            jogo => jogo.stage === fase
+        )
+
+        if (jogos.length) {
+            resultado[fase] = jogos.map((jogo, indice) => ({
                 ...jogo,
                 numero: indice + 1
             }))
         }
     })
+
     return resultado
 })
 
@@ -153,16 +227,67 @@ const podeExibir = computed(() =>
 
 const fasesParaExibir = computed(() => {
     if (preview.value) return preview.value.fases
-    return ORDEM_MATA_MATA.filter(f => jogosReais.value[f]?.length)
+
+    return ORDEM_MATA_MATA.filter(
+        fase => jogosReais.value[fase]?.length
+    )
 })
 
+function faseAberta(fase) {
+    return !props.fasesFechadas[fase]
+}
+
 function jogosDaFase(fase) {
-    if (preview.value) return preview.value.jogos[fase] || []
+    if (preview.value) {
+        return preview.value.jogos[fase] || []
+    }
+
     return jogosReais.value[fase] || []
 }
 
 function ehBye(jogo) {
     return !!jogo.bye
+}
+
+function ehFasePreliminar(fase) {
+    const primeiraFase = fasesParaExibir.value[0]
+
+    return (
+        fase === primeiraFase &&
+        jogosDaFase(fase).some(jogo => ehBye(jogo))
+    )
+}
+
+function tituloFase(fase) {
+    return ehFasePreliminar(fase)
+        ? 'Rodada preliminar'
+        : FASES[fase]
+}
+
+function quantidadePartidas(fase) {
+    return jogosDaFase(fase).filter(jogo => !ehBye(jogo)).length
+}
+
+function jogosOrdenadosDaFase(fase) {
+    const jogos = jogosDaFase(fase)
+
+    if (!ehFasePreliminar(fase)) return jogos
+
+    const partidas = jogos.filter(jogo => !ehBye(jogo))
+    const byes = jogos.filter(jogo => ehBye(jogo))
+
+    return [
+        ...partidas.map((jogo, indice) => ({
+            ...jogo,
+            numero: indice + 1,
+            chaveVisual: `${fase}-partida-${indice + 1}`
+        })),
+        ...byes.map((jogo, indice) => ({
+            ...jogo,
+            numero: indice + 1,
+            chaveVisual: `${fase}-bye-${indice + 1}`
+        }))
+    ]
 }
 
 function temResultado(jogo) {
@@ -175,49 +300,145 @@ function textoSlot(jogo, lado) {
         const nome = jogo[`_${lado}`] || jogo[lado]
         const veioDeBye = !!jogo[`_bye${L}`]
 
-        if (nome) return { nome, isBye: veioDeBye }
+        if (nome) return { nome, isBye: veioDeBye, seed: jogo[`seed${L}`] || null }
 
         const origemId = jogo[`src${L}`]
+
         if (origemId) {
-            const partidaOrigem = props.categoria.games.find(p => p.id === origemId)
+            const partidaOrigem = props.categoria.games.find(
+                partida => partida.id === origemId
+            )
+
             if (partidaOrigem) {
                 if (partidaOrigem.bye) {
-                    return { nome: partidaOrigem._a || partidaOrigem.a || 'A definir', isBye: true }
+                    return {
+                        nome: partidaOrigem._a || partidaOrigem.a || 'A definir',
+                        isBye: true
+                    }
                 }
-                const jogosDaFase = props.categoria.games.filter(p => p.stage === partidaOrigem.stage)
-                const numeroJogo = jogosDaFase.findIndex(p => p.id === partidaOrigem.id) + 1
-                return { nome: `Vencedor Jogo ${numeroJogo}`, isBye: false }
+
+                const jogosDaFase = props.categoria.games.filter(
+                    partida => partida.stage === partidaOrigem.stage
+                )
+
+                const numeroJogo =
+                    jogosDaFase.findIndex(
+                        partida => partida.id === partidaOrigem.id
+                    ) + 1
+
+                return {
+                    nome: `Vencedor Jogo ${numeroJogo}`,
+                    isBye: false
+                }
             }
         }
+
         return { nome: 'Aguardando', isBye: false }
     }
 
     const slot = jogo[lado]
+
     if (!slot) {
-        return { nome: lado === 'b' && jogo.bye ? 'BYE' : '—', isBye: false }
+        return {
+            nome: lado === 'b' && jogo.bye ? 'BYE' : '—',
+            isBye: false
+        }
     }
+
     if (slot.tipo === 'vencedor') {
-        return { nome: slot.descricao, isBye: !!slot.isBye }
+        return {
+            nome: slot.descricao,
+            isBye: !!slot.isBye
+        }
     }
+
     if (slot.tipo === 'bye') {
-        if (!slot.nome) return { nome: slot.descricao || 'BYE', isBye: false }
-        return { nome: slot.nome, isBye: true }
+        if (!slot.nome) {
+            return {
+                nome: slot.descricao || 'BYE',
+                isBye: false
+            }
+        }
+
+        return {
+            nome: slot.nome,
+            isBye: true
+        }
     }
+
     if (!slot.grupoFinalizado || !slot.nome) {
-        return { nome: slot.descricao, isBye: false }
+        return {
+            nome: slot.descricao,
+            isBye: false
+        }
     }
-    return { nome: `${slot.descricao} — ${slot.nome}`, isBye: false }
+
+    return {
+        nome: `${slot.descricao} — ${slot.nome}`,
+        isBye: false
+    }
 }
 </script>
 
 <style scoped>
+.titulo-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+    padding: 16px 0;
+    margin: 0;
+    transition: color .15s ease;
+}
+
+.titulo-toggle:hover {
+    color: var(--pr);
+}
+
+.chevron {
+    display: inline-block;
+    flex: 0 0 auto;
+    font-size: .75rem;
+    color: var(--mu);
+    transition: transform .2s ease;
+}
+
+.chevron.aberto {
+    transform: rotate(90deg);
+}
+
+.titulo-toggle .crescer {
+    flex: 1;
+    font-size: 1.05rem;
+}
+
+.contador {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--mu);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--bd);
+}
+
 .aviso-preview {
     border: 1px solid var(--bd);
     background: var(--card);
 }
-.aviso-preview p { margin: 0 0 6px; }
-.aviso-preview p:last-child { margin-bottom: 0; }
-.fase-mata-mata + .fase-mata-mata { margin-top: 16px; }
+
+.aviso-preview p {
+    margin: 0 0 6px;
+}
+
+.aviso-preview p:last-child {
+    margin-bottom: 0;
+}
+
+.fase-mata-mata + .fase-mata-mata {
+    margin-top: 16px;
+}
 
 .jogos-lista {
     display: flex;
@@ -226,13 +447,21 @@ function textoSlot(jogo, lado) {
     margin-top: 12px;
 }
 
+.subtitulo-separacao {
+    margin: 12px 0 0;
+    font-size: .95rem;
+}
+
 .jogo-card {
     border: 1px solid var(--bd);
     border-radius: 12px;
     padding: 16px 20px;
     background: var(--bg);
 }
-.jogo-card.jogo-bye { border-color: var(--pr); }
+
+.jogo-card.jogo-bye {
+    border-color: var(--pr);
+}
 
 .jogo-cabecalho {
     display: flex;
@@ -258,7 +487,6 @@ function textoSlot(jogo, lado) {
     font-weight: 700;
 }
 
-/* ───────── Layout de BYE ───────── */
 .jogo-bye-unico {
     display: flex;
     align-items: center;
@@ -269,7 +497,16 @@ function textoSlot(jogo, lado) {
     border: 1px dashed var(--pr);
     background: rgba(37, 99, 235, 0.05);
 }
-.bye-nome { font-weight: 600; font-size: .95rem; color: var(--tx); overflow-wrap: anywhere; }
+
+.bye-nome {
+    display: flex;
+    flex-direction: column;
+    font-weight: 600;
+    font-size: .95rem;
+    color: var(--tx);
+    overflow-wrap: anywhere;
+}
+
 .bye-selo {
     padding: 4px 12px;
     border-radius: 6px;
@@ -281,7 +518,6 @@ function textoSlot(jogo, lado) {
     white-space: nowrap;
 }
 
-/* ───────── Layout Normal ───────── */
 .jogo-confronto {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -298,10 +534,32 @@ function textoSlot(jogo, lado) {
     min-height: 38px;
     transition: color 0.2s;
 }
-.atleta-slot.esquerda { justify-content: flex-start; text-align: left; }
-.atleta-slot.direita { justify-content: flex-end; text-align: right; }
 
-/* Destaque para o vencedor */
+.rotulo-seed {
+    display: block;
+    color: var(--mu);
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.nome-atleta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.atleta-slot.esquerda {
+    justify-content: flex-start;
+    text-align: left;
+}
+
+.atleta-slot.direita {
+    justify-content: flex-end;
+    text-align: right;
+}
+
 .atleta-slot.vencedor .nome-atleta {
     color: var(--pr);
     font-weight: 700;
@@ -321,14 +579,16 @@ function textoSlot(jogo, lado) {
     color: var(--tx);
     min-width: 80px;
 }
+
 .placar-central .x {
     color: var(--mu);
-    font-size: 0.85em;
+    font-size: .85em;
     font-weight: 400;
 }
+
 .placar-central .vs {
     color: var(--mu);
-    font-size: 0.85em;
+    font-size: .85em;
     font-weight: 400;
 }
 
@@ -342,13 +602,12 @@ function textoSlot(jogo, lado) {
     white-space: nowrap;
 }
 
-/* ───────── Sets ───────── */
 .jogo-resultado {
     text-align: center;
     margin-top: 12px;
-    font-size: 0.8rem;
+    font-size: .8rem;
     color: var(--mu);
-    letter-spacing: 0.05em;
+    letter-spacing: .05em;
 }
 
 .jogo-bye-texto {
@@ -358,11 +617,20 @@ function textoSlot(jogo, lado) {
     text-align: center;
 }
 
-/* ───────── Mobile ───────── */
 @media (max-width: 480px) {
-    .jogo-card { padding: 12px; }
-    .jogo-confronto { gap: 8px; }
-    .atleta-slot { font-size: 0.85rem; min-height: auto; }
+    .jogo-card {
+        padding: 12px;
+    }
+
+    .jogo-confronto {
+        gap: 8px;
+    }
+
+    .atleta-slot {
+        font-size: .85rem;
+        min-height: auto;
+    }
+
     .placar-central {
         font-size: 1rem;
         padding: 4px 8px;

@@ -36,7 +36,8 @@ function criarEstadoInicial() {
                 {
                     groups: [],
                     games: [],
-                    byes: []
+                    byes: [],
+                    sorteiosDesempate: {}
                 }
             ])
         )
@@ -70,14 +71,19 @@ function iniciarCampeonato() {
                         : criarEstadoInicial()
 
                     estado.cats = Object.fromEntries(
-                        CATEGORIAS.map(nome => [
-                            nome,
-                            recebido.cats?.[nome] || {
+                        CATEGORIAS.map(nome => {
+                            const categoriaRecebida = recebido.cats?.[nome] || {}
+
+                            return [nome, {
                                 groups: [],
                                 games: [],
-                                byes: []
-                            }
-                        ])
+                                byes: [],
+                                sorteiosDesempate: {},
+                                ...categoriaRecebida,
+                                sorteiosDesempate:
+                                    categoriaRecebida.sorteiosDesempate || {}
+                            }]
+                        })
                     )
 
                     // Resolver novamente os jogadores das partidas
@@ -141,8 +147,7 @@ function obterCategoria(nome) {
     return estado.cats[nome]
 }
 
-// Calcular classificação
-function calcularClassificacao(categoria, grupo) {
+function calcularDadosGrupo(categoria, grupo) {
     const atletas = grupo.players.map(nome => ({
         nome,
         jogos: 0,
@@ -195,12 +200,238 @@ function calcularClassificacao(categoria, grupo) {
             atleta.setsContra
     })
 
-    return atletas.sort((a, b) =>
-        b.pontos - a.pontos ||
-        b.saldo - a.saldo ||
-        b.setsPro - a.setsPro ||
-        a.nome.localeCompare(b.nome)
+    return { atletas, jogos }
+}
+
+function criarChaveSorteio(categoria, grupo, atletas) {
+    const nomes = new Set(atletas.map(atleta => atleta.nome))
+    const jogosDiretos = categoria.games
+        .filter(jogo =>
+            jogo.stage === 'grupo' &&
+            jogo.group === grupo.id &&
+            nomes.has(jogo.a) &&
+            nomes.has(jogo.b)
+        )
+        .map(jogo => ({
+            a: jogo.a,
+            b: jogo.b,
+            sa: jogo.sa,
+            sb: jogo.sb
+        }))
+        .sort((a, b) => `${a.a}|${a.b}`.localeCompare(`${b.a}|${b.b}`))
+
+    return JSON.stringify({
+        grupo: String(grupo.id),
+        atletas: [...atletas]
+            .sort((a, b) => a.nome.localeCompare(b.nome))
+            .map(atleta => [
+                atleta.nome,
+                atleta.pontos,
+                atleta.vitorias,
+                atleta.saldo,
+                atleta.setsPro
+            ]),
+        jogosDiretos
+    })
+}
+
+function obterOrdemSorteada(categoria, grupo, atletas) {
+    const chave = criarChaveSorteio(categoria, grupo, atletas)
+    const ordem = categoria.sorteiosDesempate?.[chave]
+
+    if (
+        !Array.isArray(ordem) ||
+        ordem.length !== atletas.length ||
+        atletas.some(atleta => !ordem.includes(atleta.nome))
+    ) {
+        return null
+    }
+
+    return ordem
+}
+
+function jogosDoGrupoFinalizados(categoria, grupo) {
+    const jogos = categoria.games.filter(jogo =>
+        jogo.stage === 'grupo' && jogo.group === grupo.id
     )
+
+    return jogos.length > 0 && jogos.every(jogo =>
+        jogo.sa != null && jogo.sb != null
+    )
+}
+
+function obterEmpatesDesempate(categoria) {
+    return categoria.groups.flatMap(grupo => {
+        if (!jogosDoGrupoFinalizados(categoria, grupo)) return []
+
+        const { atletas, jogos } = calcularDadosGrupo(categoria, grupo)
+        const analise = analisarClassificacao(categoria, grupo, atletas, jogos)
+
+        return analise.empates
+            .filter(empate => empate.posicao < 2)
+            .map(empate => ({
+                ...empate,
+                grupoId: grupo.id,
+                grupoNome: grupo.name
+            }))
+    })
+}
+
+function sortearDesempate(categoria, chave) {
+    const empate = obterEmpatesDesempate(categoria).find(
+        item => item.chave === chave
+    )
+
+    if (!empate) {
+        throw new Error('Esse empate não está mais pendente de sorteio.')
+    }
+
+    if (empate.resolvido) return empate.ordemSorteada
+
+    const ordem = [...empate.atletas]
+
+    for (let i = ordem.length - 1; i > 0; i--) {
+        const indiceAleatorio = Math.floor(Math.random() * (i + 1))
+        ;[ordem[i], ordem[indiceAleatorio]] = [
+            ordem[indiceAleatorio],
+            ordem[i]
+        ]
+    }
+
+    if (!categoria.sorteiosDesempate) {
+        categoria.sorteiosDesempate = {}
+    }
+
+    categoria.sorteiosDesempate[chave] = ordem
+    return ordem
+}
+
+function analisarClassificacao(categoria, grupo, atletas, jogos) {
+    const empates = []
+
+    function ordenarSubgrupo(subgrupo, posicaoInicial) {
+        if (subgrupo.length <= 1) return subgrupo
+
+        const nomes = new Set(subgrupo.map(atleta => atleta.nome))
+        const vitoriasDiretas = new Map(
+            subgrupo.map(atleta => [atleta.nome, 0])
+        )
+
+        jogos.forEach(jogo => {
+            if (!nomes.has(jogo.a) || !nomes.has(jogo.b)) return
+
+            const vencedor = jogo.sa > jogo.sb ? jogo.a : jogo.b
+            vitoriasDiretas.set(
+                vencedor,
+                vitoriasDiretas.get(vencedor) + 1
+            )
+        })
+
+        function comparar(a, b) {
+            return (
+                vitoriasDiretas.get(b.nome) - vitoriasDiretas.get(a.nome) ||
+                b.vitorias - a.vitorias ||
+                b.saldo - a.saldo ||
+                b.setsPro - a.setsPro
+            )
+        }
+
+        const ordenados = [...subgrupo].sort(comparar)
+        const resultado = []
+
+        for (let inicio = 0; inicio < ordenados.length;) {
+            let fim = inicio + 1
+
+            while (
+                fim < ordenados.length &&
+                comparar(ordenados[inicio], ordenados[fim]) === 0
+            ) {
+                fim++
+            }
+
+            const aindaEmpatados = ordenados.slice(inicio, fim)
+            const posicaoEmpate = posicaoInicial + resultado.length
+
+            if (aindaEmpatados.length === 1) {
+                resultado.push(aindaEmpatados[0])
+            } else if (aindaEmpatados.length < subgrupo.length) {
+                // Recalcula o confronto direto somente entre quem segue empatado.
+                resultado.push(
+                    ...ordenarSubgrupo(aindaEmpatados, posicaoEmpate)
+                )
+            } else {
+                const chave = criarChaveSorteio(
+                    categoria,
+                    grupo,
+                    aindaEmpatados
+                )
+                const ordemSorteada = obterOrdemSorteada(
+                    categoria,
+                    grupo,
+                    aindaEmpatados
+                )
+                const ordem = ordemSorteada
+                    ? new Map(ordemSorteada.map((nome, indice) => [nome, indice]))
+                    : null
+
+                empates.push({
+                    chave,
+                    posicao: posicaoEmpate,
+                    atletas: aindaEmpatados.map(atleta => atleta.nome),
+                    ordemSorteada,
+                    resolvido: !!ordemSorteada
+                })
+
+                resultado.push(
+                    ...[...aindaEmpatados].sort((a, b) => {
+                        if (ordem) return ordem.get(a.nome) - ordem.get(b.nome)
+                        return a.nome.localeCompare(b.nome)
+                    })
+                )
+            }
+
+            inicio = fim
+        }
+
+        return resultado
+    }
+
+    const porPontos = [...atletas].sort((a, b) => b.pontos - a.pontos)
+    const resultado = []
+
+    for (let inicio = 0; inicio < porPontos.length;) {
+        let fim = inicio + 1
+
+        while (
+            fim < porPontos.length &&
+            porPontos[fim].pontos === porPontos[inicio].pontos
+        ) {
+            fim++
+        }
+
+        resultado.push(
+            ...ordenarSubgrupo(
+                porPontos.slice(inicio, fim),
+                resultado.length
+            )
+        )
+
+        inicio = fim
+    }
+
+    return { resultado, empates }
+}
+
+// Classifica por pontos, confronto direto, vitórias e critérios de sets.
+function calcularClassificacao(categoria, grupo) {
+    const { atletas, jogos } = calcularDadosGrupo(categoria, grupo)
+
+    return analisarClassificacao(
+        categoria,
+        grupo,
+        atletas,
+        jogos
+    ).resultado
 }
 
 // Obter os dois primeiros de cada grupo
@@ -365,6 +596,12 @@ function gerarChaveamento(categoria, byes = []) {
 
     const metade = tamanho / 2
     const bits = Math.log2(metade)
+    const classificacaoPorNome = new Map(
+        classificados.map(atleta => [
+            atleta.nome,
+            `${atleta.pos}º ${atleta.grupo}`
+        ])
+    )
 
     function inverterBits(numero) {
         let resultado = 0
@@ -387,10 +624,12 @@ function gerarChaveamento(categoria, byes = []) {
         let jogo
 
         if (posicoesBye.includes(i)) {
+            const nomeBye = byes[indiceBye++]
             jogo = {
                 id: gerarId(),
                 stage: identificarFase(tamanho),
-                a: byes[indiceBye++],
+                a: nomeBye,
+                seedA: classificacaoPorNome.get(nomeBye) || null,
                 b: null,
                 bye: true,
                 sa: null,
@@ -398,11 +637,15 @@ function gerarChaveamento(categoria, byes = []) {
                 sets: []
             }
         } else {
+            const nomeA = nomes[indiceNome++]
+            const nomeB = nomes[indiceNome++]
             jogo = {
                 id: gerarId(),
                 stage: identificarFase(tamanho),
-                a: nomes[indiceNome++],
-                b: nomes[indiceNome++],
+                a: nomeA,
+                b: nomeB,
+                seedA: classificacaoPorNome.get(nomeA) || null,
+                seedB: classificacaoPorNome.get(nomeB) || null,
                 sa: null,
                 sb: null,
                 sets: []
@@ -435,17 +678,21 @@ function gerarChaveamento(categoria, byes = []) {
     }
 }
 
-// Verificar se todos os jogos da fase de grupos terminaram
+// Só considera a fase de grupos pronta quando os jogos e os sorteios
+// de desempates necessários também foram resolvidos.
 function gruposFinalizados(categoria) {
     const jogos = categoria.games.filter(
         jogo => jogo.stage === 'grupo'
     )
 
-    return jogos.length > 0 &&
-        jogos.every(jogo =>
+    const jogosConcluidos = jogos.length > 0 && jogos.every(jogo =>
             jogo.sa != null &&
             jogo.sb != null
         )
+
+    if (!jogosConcluidos) return false
+
+    return obterEmpatesDesempate(categoria).every(empate => empate.resolvido)
 }
 
 // ---------------------------------------------------------------------------
@@ -475,6 +722,8 @@ function preverChaveamento(categoria) {
     if (tamanho > 16) return null
 
     const quantidadeByes = tamanho - total
+
+    const todosOsJogosFinalizados = gruposFinalizados(categoria)
 
     // Ranking Geral (Puro) para definir BYE e confrontos
     const rankingGeral = [...classificados].sort((a, b) =>
@@ -584,21 +833,22 @@ function preverChaveamento(categoria) {
 
     for (let i = 0; i < metade; i++) {
         if (posicoesBye.includes(i)) {
-            const atletaBye = byesList[indiceBye++]
-            const grupoDoAtleta = categoria.groups[atletaBye.gi]
-            const finalizado = grupoDoAtleta ? grupoTerminado(categoria, grupoDoAtleta) : false
+            const posicaoRankingBye = indiceBye + 1
+    const atletaBye = byesList[indiceBye++]
 
-            jogos[faseInicial].push({
-                numero: i + 1,
-                fase: faseInicial,
-                a: {
-                    tipo: 'bye',
-                    nome: finalizado ? atletaBye.nome : null,
-                    descricao: `${atletaBye.nome} (${atletaBye.grupo})`,
-                    grupoFinalizado: finalizado
-                },
-                b: null,
-                bye: true
+    jogos[faseInicial].push({
+        numero: i + 1,
+        fase: faseInicial,
+        a: {
+            tipo: 'bye',
+            nome: todosOsJogosFinalizados
+                ? atletaBye.nome
+                : null,
+            descricao: `${posicaoRankingBye}º da classificação geral`,
+            grupoFinalizado: todosOsJogosFinalizados
+        },
+        b: null,
+        bye: true
             })
         } else {
             jogos[faseInicial].push({
@@ -680,6 +930,8 @@ export function useCampeonato() {
 
         obterCategoria,
         calcularClassificacao,
+        obterEmpatesDesempate,
+        sortearDesempate,
         obterClassificados,
         resolverJogos,
         gerarChaveamento,

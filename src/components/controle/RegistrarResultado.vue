@@ -39,7 +39,7 @@
                     <div class="linha botoes-acao">
                         <button
                             class="perigo"
-                            @click="$emit('limpar', jogo.id)"
+                            @click="limparResultado(jogo.id)"
                         >
                             Excluir
                         </button>
@@ -62,7 +62,7 @@
                     <div class="linha botoes-acao">
                         <button
                             class="perigo"
-                            @click="$emit('limpar', jogo.id)"
+                            @click="limparResultado(jogo.id)"
                         >
                             Limpar Resultado
                         </button>
@@ -85,7 +85,7 @@
 
                         <button
                             class="perigo"
-                            @click="$emit('limpar', jogo.id)"
+                            @click="limparResultado(jogo.id)"
                         >
                             Limpar Resultado
                         </button>
@@ -235,6 +235,12 @@ function obterResultado(id) {
         }
     }
     return resultados.value[id]
+}
+
+function limparResultado(id) {
+    delete resultados.value[id]
+    if (editando.value === id) editando.value = null
+    emit('limpar', id)
 }
 
 function maxSets(fase) {

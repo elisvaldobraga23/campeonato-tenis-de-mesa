@@ -232,4 +232,12 @@ td:nth-child(2) {
     td {
         padding: 7px 5px;
     }
+
+    .abas {
+        justify-content: center;
+    }
+
+    .abas > button{
+        width: 45%;
+    }
 }
