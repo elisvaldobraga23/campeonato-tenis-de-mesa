@@ -80,7 +80,7 @@
 
                     <div class="linha botoes-acao">
                         <button @click="editar(jogo)">
-                            ✏️ Editar
+                            Editar
                         </button>
 
                         <button

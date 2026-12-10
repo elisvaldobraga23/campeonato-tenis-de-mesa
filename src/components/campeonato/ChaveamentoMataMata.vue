@@ -345,6 +345,13 @@ function textoSlot(jogo, lado) {
         }
     }
 
+    if (slot.aguardandoSorteio) {
+        return {
+            nome: `${slot.descricao} — Aguardando sorteio`,
+            isBye: false
+        }
+    }
+
     if (slot.tipo === 'vencedor') {
         return {
             nome: slot.descricao,

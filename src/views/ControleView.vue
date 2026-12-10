@@ -280,6 +280,7 @@ const {
     obterClassificados,
     obterEmpatesDesempate,
     sortearDesempate,
+    limparSorteiosDesempateDoGrupo,
     resolverJogos,
     gerarChaveamento,
     gruposFinalizados,
@@ -748,6 +749,7 @@ async function limparResultado(id) {
     // Se um jogo de grupo voltar a ficar pendente, o mata-mata foi
     // calculado com uma classificação antiga e precisa voltar à prévia.
     if (jogo.stage === 'grupo') {
+        limparSorteiosDesempateDoGrupo(c, jogo.group)
         c.games = c.games.filter(partida => partida.stage === 'grupo')
         c.byes = []
     }
@@ -756,7 +758,7 @@ async function limparResultado(id) {
 
     await persistir(
         jogo.stage === 'grupo'
-            ? 'Resultado apagado. O mata-mata voltou à prévia até a fase de grupos ser finalizada novamente.'
+            ? 'Resultado apagado. O mata-mata voltou à prévia e os sorteios deste grupo serão refeitos se houver empate.'
             : 'Resultado apagado com sucesso.'
     )
 }

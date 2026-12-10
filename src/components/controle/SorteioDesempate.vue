@@ -1,6 +1,6 @@
 <template>
     <section v-if="empates.length" class="card sorteios-desempate">
-        <h2>🎲 Sorteio de desempate</h2>
+        <h2>Sorteio de desempate</h2>
 
         <p class="muted">
             Os critérios de classificação terminaram empatados. O resultado
@@ -43,10 +43,11 @@
                 <div
                     v-if="sorteioAtivo === empate.chave"
                     class="animacao-sorteio"
+                    role="status"
                     aria-live="polite"
                     aria-label="Sorteio em andamento"
                 >
-                    <span class="dado-animado" aria-hidden="true">🎲</span>
+                    <span class="carregador-sorteio" aria-hidden="true"></span>
                     <span class="texto-sorteio">Sorteando...</span>
                     <strong :key="nomeEmAnimacao" class="nome-animado">
                         {{ nomeEmAnimacao }}
@@ -181,7 +182,7 @@ onBeforeUnmount(limparAnimacao)
 .animacao-sorteio {
     display: grid;
     justify-items: center;
-    gap: 8px;
+    gap: 10px;
     max-width: 420px;
     margin: 12px 0;
     padding: 20px;
@@ -190,10 +191,14 @@ onBeforeUnmount(limparAnimacao)
     background: var(--bg);
 }
 
-.dado-animado {
+.carregador-sorteio {
     display: inline-block;
-    font-size: 2rem;
-    animation: girar-dado .65s linear infinite;
+    width: 34px;
+    height: 34px;
+    border: 4px solid var(--bd);
+    border-top-color: var(--pr);
+    border-radius: 50%;
+    animation: girar-carregador .8s linear infinite;
 }
 
 .texto-sorteio {
@@ -232,7 +237,7 @@ onBeforeUnmount(limparAnimacao)
     opacity: .65;
 }
 
-@keyframes girar-dado {
+@keyframes girar-carregador {
     to { transform: rotate(360deg); }
 }
 

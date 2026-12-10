@@ -306,6 +306,21 @@ function sortearDesempate(categoria, chave) {
     return ordem
 }
 
+function limparSorteiosDesempateDoGrupo(categoria, grupoId) {
+    if (!categoria.sorteiosDesempate) return
+
+    Object.keys(categoria.sorteiosDesempate).forEach(chave => {
+        try {
+            const dados = JSON.parse(chave)
+            if (dados.grupo === String(grupoId)) {
+                delete categoria.sorteiosDesempate[chave]
+            }
+        } catch {
+            // Ignora chaves antigas que não seguem o formato atual.
+        }
+    })
+}
+
 function analisarClassificacao(categoria, grupo, atletas, jogos) {
     const empates = []
 
@@ -710,6 +725,17 @@ function grupoTerminado(categoria, grupo) {
     )
 }
 
+function sorteioPendenteNaPosicao(categoria, grupo, posicao) {
+    const posicaoZeroBased = posicao - 1
+
+    return obterEmpatesDesempate(categoria).some(empate =>
+        empate.grupoId === grupo.id &&
+        !empate.resolvido &&
+        posicaoZeroBased >= empate.posicao &&
+        posicaoZeroBased < empate.posicao + empate.atletas.length
+    )
+}
+
 function preverChaveamento(categoria) {
     const classificados = obterClassificados(categoria)
     const total = classificados.length
@@ -743,14 +769,21 @@ function preverChaveamento(categoria) {
     const criarSlotPosicao = (gi, pos) => {
         const grupo = categoria.groups[gi]
         const atleta = classificados.find(a => a.gi === gi && a.pos === pos)
-        const finalizado = grupo ? grupoTerminado(categoria, grupo) : false
+        const grupoFinalizado = grupo ? grupoTerminado(categoria, grupo) : false
+        const aguardandoSorteio = !!(
+            grupoFinalizado &&
+            grupo &&
+            sorteioPendenteNaPosicao(categoria, grupo, pos)
+        )
+        const finalizado = grupoFinalizado && !aguardandoSorteio
 
         return {
             tipo: 'posicao',
             nome: finalizado ? (atleta?.nome || null) : null,
             descricao: `${pos}º ${grupo?.name || `Grupo ${gi + 1}`}`,
             isBye: atleta ? nomesBye.has(atleta.nome) : false,
-            grupoFinalizado: finalizado
+            grupoFinalizado,
+            aguardandoSorteio
         }
     }
 
@@ -758,14 +791,21 @@ function preverChaveamento(categoria) {
     const criarSlotRanking = (atleta) => {
         if (!atleta) return null
         const grupo = categoria.groups[atleta.gi]
-        const finalizado = grupo ? grupoTerminado(categoria, grupo) : false
+        const grupoFinalizado = grupo ? grupoTerminado(categoria, grupo) : false
+        const aguardandoSorteio = !!(
+            grupoFinalizado &&
+            grupo &&
+            sorteioPendenteNaPosicao(categoria, grupo, atleta.pos)
+        )
+        const finalizado = grupoFinalizado && !aguardandoSorteio
 
         return {
             tipo: 'posicao',
             nome: finalizado ? atleta.nome : null,
             descricao: `${atleta.pos}º ${atleta.grupo}`,
             isBye: false,
-            grupoFinalizado: finalizado
+            grupoFinalizado,
+            aguardandoSorteio
         }
     }
 
@@ -845,7 +885,9 @@ function preverChaveamento(categoria) {
                 ? atletaBye.nome
                 : null,
             descricao: `${posicaoRankingBye}º da classificação geral`,
-            grupoFinalizado: todosOsJogosFinalizados
+                grupoFinalizado: todosOsJogosFinalizados,
+                aguardandoSorteio: !todosOsJogosFinalizados &&
+                    obterEmpatesDesempate(categoria).some(empate => !empate.resolvido)
         },
         b: null,
         bye: true
@@ -932,6 +974,7 @@ export function useCampeonato() {
         calcularClassificacao,
         obterEmpatesDesempate,
         sortearDesempate,
+        limparSorteiosDesempateDoGrupo,
         obterClassificados,
         resolverJogos,
         gerarChaveamento,
